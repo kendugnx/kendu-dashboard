@@ -1,4 +1,3 @@
-import { readHolderHistory } from '../lib/holder-history.mjs'
 // api/telegram.js — Telegram bot webhook handler
 import { completeDirectSendu, completeSenduDeposit, completeSenduWithdrawal, completeWalletLink, createWalletChallenge, createWithdrawalChallenge, directAnnouncementText, getDirectSendu, getSenduAction, handlePrivateSenduCommand, handleTippingCallback, handleTippingCommand, isPrivateSenduCommand, isTippingCallback, isTippingCommand, markDirectSenduAnnounced, markDirectSenduApprovalMessageDeleted, markDirectSenduRecipientNotified, observeTippingUser, saveDirectSenduApprovalMessage, tippingEnabledForChat } from '../lib/tipping.js'
 
@@ -905,6 +904,7 @@ async function buildVolumeChartUrl(candles, rangeLabel, opts = {}) {
 }
 
 async function fetchHoldersCSV() {
+  const { readHolderHistory } = await import('../lib/holder-history.mjs')
   const text = await readHolderHistory()
   const lines = text.trim().split(/\r?\n/)
   if (lines.length < 2) return []

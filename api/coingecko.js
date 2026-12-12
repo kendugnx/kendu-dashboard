@@ -1,10 +1,10 @@
 // api/coingecko.js — server-side proxy to avoid browser rate limits on CoinGecko free tier
-import { captureHolderSnapshot, readHolderHistory } from '../lib/holder-history.mjs'
 
 export default async function handler(req, res) {
   const qs   = new URL(req.url, 'http://localhost').searchParams
   if (qs.get('view') === 'holder-history') {
     try {
+      const { readHolderHistory } = await import('../lib/holder-history.mjs')
       const csv = await readHolderHistory()
       res.setHeader('Content-Type', 'text/csv; charset=utf-8')
       res.setHeader('Cache-Control', 's-maxage=900')
@@ -19,6 +19,7 @@ export default async function handler(req, res) {
       return res.status(401).json({ error: 'Unauthorized' })
     }
     try {
+      const { captureHolderSnapshot } = await import('../lib/holder-history.mjs')
       return res.status(200).json(await captureHolderSnapshot())
     } catch (error) {
       console.error('Holder snapshot failed', error.message)
