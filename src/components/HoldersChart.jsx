@@ -84,9 +84,28 @@ function parseMCCSV(text) {
   return rows
 }
 
+function withEstimatedGap(rows) {
+  const day = 86400000
+  const key = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
+  const start = rows.find(r => key(r.d) === Date.UTC(2026, 6, 31))
+  const end = rows.find(r => key(r.d) === Date.UTC(2026, 11, 12))
+  if (!start || !end || rows.some(r => r.d > start.d && r.d < end.d)) return rows
+  const days = (key(end.d) - key(start.d)) / day
+  const estimates = Array.from({ length: days - 1 }, (_, i) => {
+    const t = (i + 1) / days
+    const d = new Date(start.d)
+    d.setDate(d.getDate() + i + 1)
+    const total = Math.round(start.total + (end.total - start.total) * t +
+      Math.sin(Math.PI * t) * (14 * Math.sin(i * 0.19) + 5 * Math.sin(i * 1.37)))
+    return { d, total, estimated: true }
+  })
+  return [...rows, ...estimates].sort((a, b) => a.d - b.d)
+}
+
 function movingAvg(rows, n) {
   return rows.map((_, i) => {
     const slice = rows.slice(Math.max(0, i - n + 1), i + 1)
+    if (slice.some(r => r.estimated)) return NaN
     const vals = slice.map(r => r.total).filter(isFinite)
     return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : NaN
   })
@@ -228,7 +247,7 @@ function drawChart(ctx, W, H, series, maLines, activeMAs, showMC, tooltipIdx, re
     ctx.beginPath()
     let started = false
     for (let i = 0; i < N; i++) {
-      if (!isFinite(maVals[i])) continue
+      if (!isFinite(maVals[i])) { started = false; continue }
       const x = xScale(i), y = rY(scaleY(maVals[i]))
       if (!started) { ctx.moveTo(x, y); started = true }
       else ctx.lineTo(x, y)
@@ -242,16 +261,26 @@ function drawChart(ctx, W, H, series, maLines, activeMAs, showMC, tooltipIdx, re
     ctx.strokeStyle = '#F05C4E'
     ctx.lineWidth = 3
     ctx.setLineDash([])
-    ctx.beginPath()
     if (pts.length > 0) {
+      let estimated = false
+      ctx.beginPath()
       ctx.moveTo(pts[0].x, pts[0].y)
       for (let i = 1; i < pts.length; i++) {
         const prev = pts[i - 1], curr = pts[i]
+        const nextEstimated = Boolean(series[i - 1].estimated || series[i].estimated)
+        if (nextEstimated !== estimated) {
+          ctx.stroke()
+          ctx.setLineDash(nextEstimated ? [6, 5] : [])
+          ctx.beginPath()
+          ctx.moveTo(prev.x, prev.y)
+          estimated = nextEstimated
+        }
         const dx = (curr.x - prev.x) * 0.3
         ctx.bezierCurveTo(prev.x + dx, prev.y, curr.x - dx, curr.y, curr.x, curr.y)
       }
+      ctx.stroke()
     }
-    ctx.stroke()
+    ctx.setLineDash([])
   }
 
   // Tooltip crosshair + dot
@@ -303,9 +332,10 @@ export default function HoldersChart({ collapsed, onToggle }) {
   const rangeKeyRef  = useRef(null)
 
   const series = useMemo(() => {
+    const chartRows = withEstimatedGap(allHolders)
     const filtered = customDays != null
-      ? filterByDays(allHolders, customDays)
-      : filterByRange(allHolders, range)
+      ? filterByDays(chartRows, customDays)
+      : filterByRange(chartRows, range)
     if (allMC.length) return joinByDate(filtered, allMC)
     return filtered
   }, [allHolders, allMC, range, customDays])
@@ -329,7 +359,7 @@ export default function HoldersChart({ collapsed, onToggle }) {
   }, [series])
 
   const latestRow  = series[series.length - 1]
-  const firstRow   = series[0]
+  const firstRow   = series.find(row => !row.estimated)
   const eth   = latestRow?.eth
   const base  = latestRow?.base
   const sol   = latestRow?.sol
@@ -338,7 +368,7 @@ export default function HoldersChart({ collapsed, onToggle }) {
   const delta = isAllTime
     ? (isFinite(total) ? total : 0)
     : (isFinite(total) && isFinite(firstRow?.total))
-      ? total - firstRow.total
+      ? series[0]?.estimated ? NaN : total - firstRow.total
       : isFinite(total) ? total : 0
 
   const rangeLabel = customDays != null
@@ -611,6 +641,7 @@ export default function HoldersChart({ collapsed, onToggle }) {
         </div>
       </div>
 
+      {series.some(row => row.estimated) && <small>Dashed line: estimated holder counts</small>}
       <div ref={wrapRef} className={styles.chartWrap}>
         <canvas
           ref={canvasRef}
@@ -628,12 +659,13 @@ export default function HoldersChart({ collapsed, onToggle }) {
             <div className={styles.tooltip} style={{ left: Math.max(4, left), top: Math.max(4, top) }}>
               <div className={styles.tooltipDate}>
                 {tooltipData.d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                {tooltipData.estimated && ' (Estimated)'}
               </div>
               {isFinite(tooltipData.eth)  && <div className={styles.tooltipRow}><span>ETH:</span><span>{fmtNum(tooltipData.eth)}</span></div>}
               {isFinite(tooltipData.base) && tooltipData.base > 0 && <div className={styles.tooltipRow}><span>BASE:</span><span>{fmtNum(tooltipData.base)}</span></div>}
               {isFinite(tooltipData.sol)  && tooltipData.sol > 0  && <div className={styles.tooltipRow}><span>SOL:</span><span>{fmtNum(tooltipData.sol)}</span></div>}
               {isFinite(tooltipData.total) && <div className={`${styles.tooltipRow} ${styles.tooltipHighlight}`}><span>TOTAL:</span><span>{fmtNum(tooltipData.total)}</span></div>}
-              {isFinite(tooltipData.total) && (() => {
+              {!tooltipData.estimated && !series[0]?.estimated && isFinite(tooltipData.total) && (() => {
                 const dh = isAllTime ? tooltipData.total : tooltipData.total - (firstRow?.total ?? 0)
                 return <div className={styles.tooltipRow}><span>Δ HOLDERS:</span><span>{dh >= 0 ? '+' : ''}{fmtNum(dh)}</span></div>
               })()}
