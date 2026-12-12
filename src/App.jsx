@@ -159,7 +159,7 @@ export default function App() {
       </main>
 
       <footer className={styles.footer}>
-        <img src={theme === 'light' ? '/Kendu Mask Logo - Black.png' : '/kendu-mask.png'} alt="Kendu" className={styles.footerMask} />
+        <img src={theme === 'light' ? '/KENDU_V2_Ear_Mark_Black.svg' : '/KENDU_V2_Ear_Mark_Coral.svg'} alt="Kendu" className={styles.footerMark} />
         <span className={styles.footerLabel}>HIGHER</span>
       </footer>
 

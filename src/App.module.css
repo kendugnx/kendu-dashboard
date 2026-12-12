@@ -94,18 +94,10 @@
   gap: 4px;
 }
 
-.footerMask {
+.footerMark {
   width: clamp(80px, 12vw, 120px);
-  height: clamp(80px, 12vw, 120px);
-  object-fit: contain;
-  object-position: center;
-  mix-blend-mode: screen;
-  opacity: 0.85;
-}
-
-:global([data-theme="light"]) .footerMask {
-  mix-blend-mode: normal;
-  opacity: 0.75;
+  height: auto;
+  aspect-ratio: 1000 / 729.461;
 }
 
 .footerLabel {
