@@ -1,3 +1,4 @@
+import { readHolderHistory } from '../lib/holder-history.mjs'
 // api/telegram.js — Telegram bot webhook handler
 import { completeDirectSendu, completeSenduDeposit, completeSenduWithdrawal, completeWalletLink, createWalletChallenge, createWithdrawalChallenge, directAnnouncementText, getDirectSendu, getSenduAction, handlePrivateSenduCommand, handleTippingCallback, handleTippingCommand, isPrivateSenduCommand, isTippingCallback, isTippingCommand, markDirectSenduAnnounced, markDirectSenduApprovalMessageDeleted, markDirectSenduRecipientNotified, observeTippingUser, saveDirectSenduApprovalMessage, tippingEnabledForChat } from '../lib/tipping.js'
 
@@ -49,7 +50,6 @@ const HHI_EXCLUDED = [
   '0x6D0D19bddDC5ED1dD501430c9621DD37ebd9062d'.toLowerCase(),
 ]
 
-const HOLDERS_CSV = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTD6EM3vr9AZzq8WDqFpxLEQOxqEBc-w89053lNBDed4AUcxKfeVl1lSPiK9bUJFkPN1Y3X-tVXrGnG/pub?gid=584295169&single=true&output=csv'
 const SOCIAL_LINK_HOSTS = [
   { source: 'X', hosts: ['x.com', 'twitter.com', 'mobile.twitter.com'] },
   { source: 'Reddit', hosts: ['reddit.com', 'www.reddit.com', 'old.reddit.com', 'redd.it'] },
@@ -905,8 +905,7 @@ async function buildVolumeChartUrl(candles, rangeLabel, opts = {}) {
 }
 
 async function fetchHoldersCSV() {
-  const r = await fetch(HOLDERS_CSV, { cache: 'no-store' })
-  const text = await r.text()
+  const text = await readHolderHistory()
   const lines = text.trim().split(/\r?\n/)
   if (lines.length < 2) return []
   const header = lines[0].split(',').map(s => s.trim().toLowerCase().replace(/[^a-z0-9]/g, ''))

@@ -2,7 +2,7 @@
 // Data constants -- URLs, addresses, keys
 // ============================================================
 
-export const HOLDERS_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTD6EM3vr9AZzq8WDqFpxLEQOxqEBc-w89053lNBDed4AUcxKfeVl1lSPiK9bUJFkPN1Y3X-tVXrGnG/pub?gid=584295169&single=true&output=csv'
+export const HOLDERS_CSV_URL = import.meta.env.DEV ? '/holders-history.csv' : '/api/coingecko?view=holder-history'
 export const MC_CSV_URL      = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSCFruPPrQ9BVDvjimW3Ev27DN6SejGZ2KWLRRgtX_PnOIi0r0baF3zt-GcibRXbw7pHMhgHbJ-J1HH/pub?gid=81224958&single=true&output=csv'
 
 export const TREASURY_WALLET = '0xD22849fcB4C83389E65a1c40748a9b67157638A3'
