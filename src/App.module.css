@@ -71,11 +71,10 @@
 }
 
 .headerKendu {
-  font-family: 'Moki', monospace;
-  font-size: clamp(28px, 5vw, 52px);
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  color: var(--fg);
+  display: block;
+  width: clamp(132px, 24vw, 240px);
+  height: auto;
+  aspect-ratio: 566.93 / 107.5;
 }
 
 .headerDash {

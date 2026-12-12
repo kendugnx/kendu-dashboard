@@ -94,7 +94,11 @@ export default function App() {
       <header className={styles.header}>
         <div className={styles.headerInner}>
           <div className={styles.headerText}>
-            <span className={styles.headerKendu}>KENDU</span>
+            <img
+              className={styles.headerKendu}
+              src={theme === 'light' ? '/KENDU_Wordmark_Black.svg' : '/KENDU_Wordmark_Coral.svg'}
+              alt="KENDU"
+            />
             <span className={styles.headerDash}>DASHBOARD</span>
           </div>
           <div className={styles.headerLeft}>
