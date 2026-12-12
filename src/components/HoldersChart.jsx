@@ -84,24 +84,6 @@ function parseMCCSV(text) {
   return rows
 }
 
-function withEstimatedGap(rows) {
-  const day = 86400000
-  const key = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
-  const start = rows.find(r => key(r.d) === Date.UTC(2026, 6, 31))
-  const end = rows.find(r => key(r.d) === Date.UTC(2026, 11, 12))
-  if (!start || !end || rows.some(r => r.d > start.d && r.d < end.d)) return rows
-  const days = (key(end.d) - key(start.d)) / day
-  const estimates = Array.from({ length: days - 1 }, (_, i) => {
-    const t = (i + 1) / days
-    const d = new Date(start.d)
-    d.setDate(d.getDate() + i + 1)
-    const total = Math.round(start.total + (end.total - start.total) * t +
-      Math.sin(Math.PI * t) * (14 * Math.sin(i * 0.19) + 5 * Math.sin(i * 1.37)))
-    return { d, total, estimated: true }
-  })
-  return [...rows, ...estimates].sort((a, b) => a.d - b.d)
-}
-
 function movingAvg(rows, n) {
   return rows.map((_, i) => {
     const slice = rows.slice(Math.max(0, i - n + 1), i + 1)
@@ -323,10 +305,9 @@ export default function HoldersChart({ collapsed, onToggle }) {
   const rangeKeyRef  = useRef(null)
 
   const series = useMemo(() => {
-    const chartRows = withEstimatedGap(allHolders)
     const filtered = customDays != null
-      ? filterByDays(chartRows, customDays)
-      : filterByRange(chartRows, range)
+      ? filterByDays(allHolders, customDays)
+      : filterByRange(allHolders, range)
     if (allMC.length) return joinByDate(filtered, allMC)
     return filtered
   }, [allHolders, allMC, range, customDays])
