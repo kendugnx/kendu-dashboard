@@ -262,19 +262,10 @@ function drawChart(ctx, W, H, series, maLines, activeMAs, showMC, tooltipIdx, re
     ctx.lineWidth = 3
     ctx.setLineDash([])
     if (pts.length > 0) {
-      let estimated = false
       ctx.beginPath()
       ctx.moveTo(pts[0].x, pts[0].y)
       for (let i = 1; i < pts.length; i++) {
         const prev = pts[i - 1], curr = pts[i]
-        const nextEstimated = Boolean(series[i - 1].estimated || series[i].estimated)
-        if (nextEstimated !== estimated) {
-          ctx.stroke()
-          ctx.setLineDash(nextEstimated ? [6, 5] : [])
-          ctx.beginPath()
-          ctx.moveTo(prev.x, prev.y)
-          estimated = nextEstimated
-        }
         const dx = (curr.x - prev.x) * 0.3
         ctx.bezierCurveTo(prev.x + dx, prev.y, curr.x - dx, curr.y, curr.x, curr.y)
       }
@@ -641,7 +632,6 @@ export default function HoldersChart({ collapsed, onToggle }) {
         </div>
       </div>
 
-      {series.some(row => row.estimated) && <small>Dashed line: estimated holder counts</small>}
       <div ref={wrapRef} className={styles.chartWrap}>
         <canvas
           ref={canvasRef}
@@ -659,7 +649,6 @@ export default function HoldersChart({ collapsed, onToggle }) {
             <div className={styles.tooltip} style={{ left: Math.max(4, left), top: Math.max(4, top) }}>
               <div className={styles.tooltipDate}>
                 {tooltipData.d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                {tooltipData.estimated && ' (Estimated)'}
               </div>
               {isFinite(tooltipData.eth)  && <div className={styles.tooltipRow}><span>ETH:</span><span>{fmtNum(tooltipData.eth)}</span></div>}
               {isFinite(tooltipData.base) && tooltipData.base > 0 && <div className={styles.tooltipRow}><span>BASE:</span><span>{fmtNum(tooltipData.base)}</span></div>}
