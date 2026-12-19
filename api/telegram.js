@@ -1102,6 +1102,9 @@ export default async function handler(req, res) {
     } else if (text.startsWith('/test')) {
       await sendMessage(chatId, 'passed')
 
+    } else if (/^\/chatid(?:@\w+)?(?:\s|$)/.test(text)) {
+      await sendMessage(chatId, `<b>Chat ID</b>\n<code>${chatId}</code>`)
+
     } else if (text.startsWith('/gnx')) {
       await sendAnimation(chatId, 'https://kendu-dashboard.com/meh.gif')
 
