@@ -31,7 +31,7 @@ export default async function handler(req, res) {
     })
 
     const page = await browser.newPage()
-    await page.goto(EMBED_URL, { waitUntil: 'networkidle0', timeout: 20000 })
+    await page.goto(EMBED_URL + (req.query?.lang === 'fr' ? '?lang=fr' : ''), { waitUntil: 'networkidle0', timeout: 20000 })
     await page.waitForSelector('[data-ready="true"]', { timeout: 15000 })
 
     const card = await page.$('[data-ready="true"]')

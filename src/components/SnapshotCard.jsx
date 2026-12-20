@@ -121,6 +121,7 @@ export async function fetchStats() {
 // either loaded or failed, so a headless screenshot can wait on it instead
 // of racing the network requests above.
 const SnapshotCard = forwardRef(function SnapshotCard(props, ref) {
+  const tr = (english, french) => props.french ? french : english
   const [stats, setStats]     = useState(null)
   const [loading, setLoading] = useState(true)
 
@@ -131,7 +132,7 @@ const SnapshotCard = forwardRef(function SnapshotCard(props, ref) {
   }, [])
 
   const now = new Date()
-  const dateStr = now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase()
+  const dateStr = now.toLocaleDateString(tr('en-US', 'fr-FR'), { month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase()
 
   const changeColor = stats?.change24 >= 0 ? '#24c65b' : '#B63733'
   const changeSign  = stats?.change24 >= 0 ? '+' : ''
@@ -156,12 +157,12 @@ const SnapshotCard = forwardRef(function SnapshotCard(props, ref) {
       </div>
 
       {loading ? (
-        <div className={styles.loadingMsg}>Loading stats…</div>
+        <div className={styles.loadingMsg}>{tr('Loading stats…', 'Chargement…')}</div>
       ) : stats ? (
         <>
           {/* ---- MC hero ---- */}
           <div className={styles.mcBlock}>
-            <span className={styles.mcLabel}>KENDU MC</span>
+            <span className={styles.mcLabel}>{tr('KENDU MC', 'CAPITALISATION KENDU')}</span>
             <div className={styles.mcRow}>
               <span className={styles.mcValue}>{fmtMC(stats.mcap)}</span>
               <span className={styles.mcDelta} style={{ color: changeColor }}>
@@ -187,7 +188,7 @@ const SnapshotCard = forwardRef(function SnapshotCard(props, ref) {
               <span className={styles.chainTotal}>{fmtCompact(stats.volTotal)}</span>
             </div>
             <div className={styles.chainRow}>
-              <span className={styles.chainLabel}>LIQUIDITY</span>
+              <span className={styles.chainLabel}>{tr('LIQUIDITY', 'LIQUIDITÉ')}</span>
               <span>{fmtCompact(stats.liqEth)}</span>
               <span>{fmtCompact(stats.liqBase)}</span>
               <span>{fmtCompact(stats.liqSol)}</span>
@@ -195,7 +196,7 @@ const SnapshotCard = forwardRef(function SnapshotCard(props, ref) {
             </div>
             {stats.holders && (
               <div className={styles.chainRow}>
-                <span className={styles.chainLabel}>HOLDERS</span>
+                <span className={styles.chainLabel}>{tr('HOLDERS', 'DÉTENTEURS')}</span>
                 <span>{stats.holders.eth ? stats.holders.eth.toLocaleString() : '—'}</span>
                 <span>{stats.holders.base ? stats.holders.base.toLocaleString() : '—'}</span>
                 <span>{stats.holders.sol ? stats.holders.sol.toLocaleString() : '—'}</span>
@@ -208,7 +209,7 @@ const SnapshotCard = forwardRef(function SnapshotCard(props, ref) {
           {stats.hhi != null && (
             <div className={styles.hhiRow}>
               <span className={styles.hhiLabel}>
-                HHI CONCENTRATION: <span style={{ color: hhiColor(stats.hhi) }}>{hhiLabel(stats.hhi).toUpperCase()}</span>
+                {tr('HHI CONCENTRATION:', 'CONCENTRATION HHI :')} <span style={{ color: hhiColor(stats.hhi) }}>{tr(hhiLabel(stats.hhi), ({ Low: 'Faible', Moderate: 'Modérée', High: 'Élevée' }[hhiLabel(stats.hhi)] || hhiLabel(stats.hhi))).toUpperCase()}</span>
               </span>
               <span className={styles.hhiVal}>
                 {stats.hhi.toFixed(0)}<span className={styles.hhiDenom}>/10,000</span>
@@ -222,12 +223,12 @@ const SnapshotCard = forwardRef(function SnapshotCard(props, ref) {
               <div className={styles.activityRow}>
                 {/* Left: buys */}
                 <div className={styles.activityCol}>
-                  <span className={styles.activityLabel}>BUYS</span>
+                  <span className={styles.activityLabel}>{tr('BUYS', 'ACHATS')}</span>
                   <span className={styles.activityVal} style={{ color: '#24c65b' }}>
                     {stats.buys.toLocaleString()}
                   </span>
                   {stats.largestBuy > 0 && <>
-                    <span className={styles.activitySubLabel}>LARGEST BUY</span>
+                    <span className={styles.activitySubLabel}>{tr('LARGEST BUY', 'PLUS GROS ACHAT')}</span>
                     <span className={styles.activitySubVal} style={{ color: '#24c65b' }}>
                       {fmtCompact(stats.largestBuy)}
                     </span>
@@ -244,12 +245,12 @@ const SnapshotCard = forwardRef(function SnapshotCard(props, ref) {
                 )}
                 {/* Right: sells */}
                 <div className={styles.activityColRight}>
-                  <span className={styles.activityLabel}>SELLS</span>
+                  <span className={styles.activityLabel}>{tr('SELLS', 'VENTES')}</span>
                   <span className={styles.activityVal} style={{ color: '#B63733' }}>
                     {stats.sells.toLocaleString()}
                   </span>
                   {stats.largestSell > 0 && <>
-                    <span className={styles.activitySubLabel}>LARGEST SELL</span>
+                    <span className={styles.activitySubLabel}>{tr('LARGEST SELL', 'PLUS GROSSE VENTE')}</span>
                     <span className={styles.activitySubVal} style={{ color: '#B63733' }}>
                       {fmtCompact(stats.largestSell)}
                     </span>
@@ -260,7 +261,7 @@ const SnapshotCard = forwardRef(function SnapshotCard(props, ref) {
           )}
         </>
       ) : (
-        <div className={styles.loadingMsg}>Failed to load stats.</div>
+        <div className={styles.loadingMsg}>{tr('Failed to load stats.', 'Impossible de charger les statistiques.')}</div>
       )}
 
       {/* ---- Footer ---- */}

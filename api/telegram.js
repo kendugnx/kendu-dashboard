@@ -132,10 +132,13 @@ function fmt(n) {
 }
 
 async function sendMessage(chatId, text, options = {}) {
+  const { isFrenchChat, frenchText } = await import('../lib/french-chat.mjs')
+  const { alreadyLocalized, ...telegramOptions } = options
+  if (isFrenchChat(chatId) && !alreadyLocalized) text = frenchText(text)
   await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML', ...options }),
+    body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML', ...telegramOptions }),
   })
 }
 
@@ -217,6 +220,8 @@ async function answerCallbackQuery(callbackQueryId, text, showAlert = false) {
 }
 
 async function sendPhoto(chatId, imageUrl, caption) {
+  const { isFrenchChat, frenchText } = await import('../lib/french-chat.mjs')
+  if (isFrenchChat(chatId)) caption = frenchText(caption)
   await fetch(`https://api.telegram.org/bot${TOKEN}/sendPhoto`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -232,12 +237,12 @@ async function sendAnimation(chatId, animationUrl, caption = '') {
   })
 }
 
-async function latestBuysText() {
+async function latestBuysText(french = false) {
   const sections = await Promise.all(BUY_CHAINS.map(async chain => {
     try {
-      const buys = await fetchLatestChainBuys(chain)
+      const buys = await fetchLatestChainBuys(chain, french)
       if (!buys.length) return `<b>${chain.label}</b>\nNo recent buys found.`
-      return [`<b>${chain.label}</b>`, ...buys.map(formatBuyListItem)].join('\n\n')
+      return [`<b>${chain.label}</b>`, ...buys.map(buy => formatBuyListItem(buy, french))].join('\n\n')
     } catch (err) {
       console.error(`[buys:${chain.label}] ${err.message}`)
       return `<b>${chain.label}</b>\nUnable to load recent buys.`
@@ -247,7 +252,7 @@ async function latestBuysText() {
   return `<b>Latest Kendu Buys</b>\n\n${sections.join('\n\n')}`
 }
 
-async function fetchLatestChainBuys(chain) {
+async function fetchLatestChainBuys(chain, french = false) {
   const url = `https://api.geckoterminal.com/api/v2/networks/${chain.network}/pools/${chain.pool}/trades?limit=100`
   const r = await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' })
   const json = await r.json().catch(() => null)
@@ -256,7 +261,7 @@ async function fetchLatestChainBuys(chain) {
   return (json?.data || [])
     .map(trade => normalizeBuyListTrade(chain, trade))
     .filter(Boolean)
-    .filter(buy => buy.usd >= buyMinUsd(chain.key))
+    .filter(buy => french ? buy.usd > 1000 : buy.usd >= buyMinUsd(chain.key))
     .slice(0, 1)
 }
 
@@ -279,10 +284,10 @@ function normalizeBuyListTrade(chain, trade) {
   }
 }
 
-function formatBuyListItem(buy) {
+function formatBuyListItem(buy, french = false) {
   const native = isFinite(buy.spentNative) ? ` (${formatNative(buy.spentNative)} ${buy.chain.spentSymbol})` : ''
   return [
-    `-${formatBuyTimestamp(buy.timestamp)}-`,
+    `-${formatBuyTimestamp(buy.timestamp, french)}-`,
     `Spent: <b>${formatExactUSD(buy.usd)}</b>${native}`,
     `Got: <b>${formatTokenAmount(buy.tokens)} Kendu</b>`,
     formatBuyLinks(buy),
@@ -300,8 +305,8 @@ function buyMinUsd(chainKey) {
   return Number(process.env[`BUY_BOT_${String(chainKey).toUpperCase()}_MIN_USD`] || process.env.BUY_BOT_MIN_USD || 5)
 }
 
-function formatBuyTimestamp(timestamp) {
-  return new Intl.DateTimeFormat('en-US', {
+function formatBuyTimestamp(timestamp, french = false) {
+  return new Intl.DateTimeFormat(french ? 'fr-FR' : 'en-US', {
     timeZone: 'America/New_York',
     month: 'short',
     day: 'numeric',
@@ -393,8 +398,8 @@ function reminderUsage() {
   ].join('\n')
 }
 
-function formatReminderTime(timestamp) {
-  return new Intl.DateTimeFormat('en-US', {
+function formatReminderTime(timestamp, french = false) {
+  return new Intl.DateTimeFormat(french ? 'fr-FR' : 'en-US', {
     timeZone: 'America/New_York',
     month: 'short',
     day: 'numeric',
@@ -458,6 +463,12 @@ function singularVerbToBase(verb) {
   if (/(ches|shes|sses|xes|zes|oes)$/i.test(verb)) return verb.slice(0, -2)
   if (lower.endsWith('s') && !lower.endsWith('ss')) return verb.slice(0, -1)
   return verb
+}
+
+function normalizeFrenchReminder(rawText) {
+  const units = { seconde: 'seconds', minute: 'minutes', heure: 'hours', jour: 'days', semaine: 'weeks', mois: 'months', an: 'years', année: 'years' }
+  return rawText.replace(/^(\/remind(?:@\w+)?\s+(?:(?:@\w+|chat)\s+)?)dans\s+(\d+(?:[.,]\d+)?)\s*(secondes?|minutes?|heures?|jours?|semaines?|mois|ans?|années?)\s+/i,
+    (_, prefix, amount, unit) => `${prefix}in ${amount.replace(',', '.')} ${units[unit.toLowerCase()] || units[unit.toLowerCase().replace(/s$/, '')]} `)
 }
 
 function parseReminder(rawText, chatId, message) {
@@ -606,17 +617,17 @@ function parseLatestLinksFilter(rawText) {
   return null
 }
 
-function formatLatestLinks(links, source) {
+function formatLatestLinks(links, source, french = false) {
   if (!links.length) {
     return source
       ? `No saved ${escapeHTML(source)} links yet.`
       : 'No saved X, Reddit, Stocktwits, or Instagram links yet.'
   }
 
-  const title = source ? `Latest ${source} Links` : 'Latest Social Links'
+  const title = french ? (source ? `Derniers liens ${source}` : 'Derniers liens sociaux') : (source ? `Latest ${source} Links` : 'Latest Social Links')
   const lines = links.map((link, i) => {
-    const when = formatLinkTime(link.createdAt)
-    const by = link.createdBy ? ` by ${escapeHTML(nonPingingName(link.createdBy))}` : ''
+    const when = formatLinkTime(link.createdAt, french)
+    const by = link.createdBy ? ` ${french ? 'par' : 'by'} ${escapeHTML(nonPingingName(link.createdBy))}` : ''
     return `${i + 1}. <b>${escapeHTML(link.source)}</b> — ${escapeHTML(when)}${by}\n${escapeHTML(link.url)}`
   })
   return `<b>${title}</b>\n\n${lines.join('\n\n')}`
@@ -631,9 +642,9 @@ function nonPingingName(value) {
   return String(value || '').replace(/^@+/, '')
 }
 
-function formatLinkTime(timestamp) {
-  if (!isFinite(Number(timestamp))) return 'unknown time'
-  return new Intl.DateTimeFormat('en-US', {
+function formatLinkTime(timestamp, french = false) {
+  if (!isFinite(Number(timestamp))) return french ? 'heure inconnue' : 'unknown time'
+  return new Intl.DateTimeFormat(french ? 'fr-FR' : 'en-US', {
     timeZone: 'America/New_York',
     month: 'short',
     day: 'numeric',
@@ -853,10 +864,12 @@ function nearestMc(series, targetDate, maxDiffDays = 2) {
 }
 
 async function buildVolumeChartUrl(candles, rangeLabel, opts = {}) {
-  const title   = `Kendu Volume - ${rangeLabel}`
+  const { frenchText } = await import('../lib/french-chat.mjs')
+  const tr = opts.french ? frenchText : text => text
+  const title   = tr(`Kendu Volume - ${rangeLabel}`)
   const step    = Math.max(1, Math.floor(candles.length / 40))
   const sampled = candles.filter((_, i) => i % step === 0 || i === candles.length - 1)
-  const labels  = sampled.map(c => c.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))
+  const labels  = sampled.map(c => c.date.toLocaleDateString(opts.french ? 'fr-FR' : 'en-US', { month: 'short', day: 'numeric' }))
   const data    = sampled.map(c => c.vol)
 
   const datasets = [{ label: 'Volume', data, backgroundColor: 'rgba(255,107,74,0.7)', yAxisID: 'y' }]
@@ -865,7 +878,7 @@ async function buildVolumeChartUrl(candles, rangeLabel, opts = {}) {
   if (opts.overlayMc) {
     datasets.push({
       type: 'line',
-      label: 'Market Cap ($M)',
+      label: tr('Market Cap ($M)'),
       data: sampled.map(c => c.mc / 1e6),
       borderColor: '#5AC8FA',
       backgroundColor: 'rgba(90,200,250,0.15)',
@@ -946,14 +959,16 @@ function parseRange(str) {
 }
 
 async function buildChartUrl(rows, rangeLabel = 'All Time', opts = {}) {
-  const title   = `Kendu Holders - ${rangeLabel}`
+  const { frenchText } = await import('../lib/french-chat.mjs')
+  const tr = opts.french ? frenchText : text => text
+  const title   = tr(`Kendu Holders - ${rangeLabel}`)
   const step    = Math.max(1, Math.floor(rows.length / 40))
   const sampled = rows.filter((_, i) => i % step === 0 || i === rows.length - 1)
-  const labels  = sampled.map(r => r.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))
+  const labels  = sampled.map(r => r.date.toLocaleDateString(opts.french ? 'fr-FR' : 'en-US', { month: 'short', day: 'numeric' }))
   const data    = sampled.map(r => r.total)
 
   const datasets = [{
-    label: 'Holders',
+    label: tr('Holders'),
     data,
     borderColor: '#FF6B4A',
     backgroundColor: 'rgba(255,107,74,0.2)',
@@ -967,7 +982,7 @@ async function buildChartUrl(rows, rangeLabel = 'All Time', opts = {}) {
 
   if (opts.mcSeries?.length) {
     datasets.push({
-      label: 'Market Cap ($M)',
+      label: tr('Market Cap ($M)'),
       data: sampled.map(r => {
         const mc = nearestMc(opts.mcSeries, r.date)
         return mc == null ? null : mc / 1e6
@@ -1017,6 +1032,10 @@ export default async function handler(req, res) {
 
   const { message, callback_query: callbackQuery } = req.body || {}
   if (callbackQuery && isTippingCallback(callbackQuery.data)) {
+    if (String(callbackQuery.message?.chat?.id) === '-1005755443425') {
+      await answerCallbackQuery(callbackQuery.id, 'Sendu est désactivé dans ce chat.', true)
+      return res.status(200).send('OK')
+    }
     try {
       const result = await handleTippingCallback(callbackQuery)
       await answerCallbackQuery(callbackQuery.id, result.text, result.showAlert)
@@ -1029,9 +1048,11 @@ export default async function handler(req, res) {
   if (!message?.text && !message?.caption) return res.status(200).send('OK')
 
   const chatId = message.chat.id
+  const { isFrenchChat, frenchText } = await import('../lib/french-chat.mjs')
+  const french = isFrenchChat(chatId)
   await logTrackedLinks(message, chatId)
 
-  if (tippingEnabledForChat(chatId)) {
+  if (!french && tippingEnabledForChat(chatId)) {
     await observeTippingUser(message).catch(error => console.error(`[sendu:observe] ${error.message}`))
   }
 
@@ -1044,7 +1065,9 @@ export default async function handler(req, res) {
   const text = rawText.toLowerCase()
 
   try {
-    if (isPrivateSenduCommand(rawText, message)) {
+    if (french && isTippingCommand(rawText)) {
+      await sendMessage(chatId, 'Sendu est désactivé dans ce chat.')
+    } else if (isPrivateSenduCommand(rawText, message)) {
       const result = await handlePrivateSenduCommand(rawText, message)
       if (result?.text) await sendMessage(chatId, result.text, result.options)
 
@@ -1122,7 +1145,7 @@ export default async function handler(req, res) {
       await sendPhoto(chatId, 'https://kendu-dashboard.com/whalechart.jpg')
 
     } else if (text.startsWith('/buys')) {
-      await sendMessage(chatId, await latestBuysText(), { disable_web_page_preview: true })
+      await sendMessage(chatId, await latestBuysText(french), { disable_web_page_preview: true })
 
     } else if (text.startsWith('/smash') || text.startsWith('/latestlinks') || text.startsWith('/links')) {
       const source = parseLatestLinksFilter(rawText)
@@ -1130,7 +1153,7 @@ export default async function handler(req, res) {
         await sendMessage(chatId, '<b>Usage:</b>\n/smash\n/smash x\n/smash reddit\n/smash stocktwits\n/smash instagram')
       } else {
         const result = await reminderApp('listLinks', { chatId, source, limit: 10 })
-        await sendMessage(chatId, formatLatestLinks(result.links || [], source), { disable_web_page_preview: true })
+        await sendMessage(chatId, formatLatestLinks(result.links || [], source, french), { disable_web_page_preview: true, alreadyLocalized: french && Boolean(result.links?.length) })
       }
 
     } else if (text.startsWith('/emojiid')) {
@@ -1159,6 +1182,10 @@ export default async function handler(req, res) {
           return res.status(200).send('OK')
         }
 
+        if (french) {
+          await sendMessage(chatId, 'La gestion globale des rappels est réservée au chat principal.')
+          return res.status(200).send('OK')
+        }
         const state = await reminderApp('setEnabled', { enabled: toggle.enabled })
         await sendMessage(chatId, `Reminders are now ${state.enabled ? 'enabled' : 'disabled'}.`)
         return res.status(200).send('OK')
@@ -1181,16 +1208,19 @@ export default async function handler(req, res) {
         return res.status(200).send('OK')
       }
 
-      const reminder = parseReminder(rawText, chatId, message)
+      const reminder = parseReminder(french ? normalizeFrenchReminder(rawText) : rawText, chatId, message)
+      if (french && reminder.type === 'scheduled') {
+        reminder.reminder.message = reminder.reminder.message.replace(/^<b>Reminder:<\/b>/, '<b>Rappel :</b>')
+      }
 
       if (reminder.type === 'direct') {
-        await sendMessage(chatId, reminder.message)
+        await sendMessage(chatId, reminder.message, { alreadyLocalized: true })
       } else if (reminder.type === 'scheduled') {
         const saved = await reminderApp('schedule', { reminder: reminder.reminder })
         await sendMessage(chatId,
           `<b>Reminder set.</b>\n` +
           `ID: <code>${escapeHTML(saved.id || reminder.reminder.id)}</code>\n` +
-          `When: ${escapeHTML(formatReminderTime(reminder.dueAt))}`
+          `When: ${escapeHTML(formatReminderTime(reminder.dueAt, french))}`
         )
       } else if (reminder.type === 'list') {
         const list = await reminderApp('list', { chatId })
@@ -1198,9 +1228,9 @@ export default async function handler(req, res) {
           await sendMessage(chatId, 'No pending reminders for this chat.')
         } else {
           const lines = list.reminders.slice(0, 10).map(item =>
-            `<code>${escapeHTML(item.id)}</code> — ${escapeHTML(formatReminderTime(item.dueAt))}\n${escapeHTML(item.preview)}`
+            `<code>${escapeHTML(item.id)}</code> — ${escapeHTML(formatReminderTime(item.dueAt, french))}\n${escapeHTML(item.preview)}`
           )
-          await sendMessage(chatId, `<b>Pending reminders:</b>\n${lines.join('\n\n')}`)
+          await sendMessage(chatId, `<b>${french ? 'Rappels en attente :' : 'Pending reminders:'}</b>\n${lines.join('\n\n')}`, { alreadyLocalized: french })
         }
       } else if (reminder.type === 'cancel') {
         if (!canBypassReminderToggle(message)) {
@@ -1211,7 +1241,7 @@ export default async function handler(req, res) {
         const cancelled = await reminderApp('cancel', { chatId, id: reminder.id })
         await sendMessage(chatId, cancelled.cancelled ? `Cancelled reminder <code>${escapeHTML(reminder.id)}</code>.` : `No pending reminder found for <code>${escapeHTML(reminder.id)}</code>.`)
       } else {
-        await sendMessage(chatId, reminderUsage())
+        await sendMessage(chatId, french ? '<b>Utilisation :</b>\n/remind chat dans 10 minutes faire ceci\n/remind @user dans 1 jour faire ceci\n/remind list' : reminderUsage())
       }
 
     } else if (text.startsWith('/price')) {
@@ -1295,7 +1325,7 @@ export default async function handler(req, res) {
         mcSeries = await getVolumeCandles(mcDays).catch(() => [])
       }
 
-      const chartUrl = await buildChartUrl(rangeRows, rangeLabel, { mcSeries })
+      const chartUrl = await buildChartUrl(rangeRows, rangeLabel, { mcSeries, french })
       await sendPhoto(chatId, chartUrl, caption)
 
     } else if (text.startsWith('/gas') || text.startsWith('/gwei')) {
@@ -1309,7 +1339,8 @@ export default async function handler(req, res) {
 
     } else if (text.startsWith('/hhi')) {
       const hhi = await getHHI()
-      await sendMessage(chatId, `<b>HHI Concentration:</b> ${hhiLabel(hhi)}\n${hhi.toFixed(0)}/10,000`)
+      const level = hhiLabel(hhi)
+      await sendMessage(chatId, `<b>HHI Concentration:</b> ${french ? ({ Low: 'Faible', Moderate: 'Modérée', High: 'Élevée' }[level] || level) : level}\n${hhi.toFixed(0)}/10,000`)
 
     } else if (text.startsWith('/volume')) {
       const parts = text.split(/\s+/).slice(1)
@@ -1334,11 +1365,11 @@ export default async function handler(req, res) {
         `24H: ${fmt(total24h)}\n` +
         `Total: ${fmt(totalRange)}`
 
-      const chartUrl = await buildVolumeChartUrl(candles, rangeLabel, { overlayMc: wantsPrice })
+      const chartUrl = await buildVolumeChartUrl(candles, rangeLabel, { overlayMc: wantsPrice, french })
       await sendPhoto(chatId, chartUrl, caption)
 
     } else if (text.startsWith('/snapshot')) {
-      const imgRes = await fetch('https://kendu-dashboard.com/api/snapshot-image')
+      const imgRes = await fetch('https://kendu-dashboard.com/api/snapshot-image' + (french ? '?lang=fr' : ''))
       if (!imgRes.ok) throw new Error('Snapshot render failed')
       const buf = await imgRes.arrayBuffer()
       const form = new FormData()
@@ -1556,18 +1587,19 @@ export default async function handler(req, res) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           chat_id: chatId,
-          text: '<b>Kendu Dashboard</b>',
+          text: french ? '<b>Tableau de bord Kendu</b>' : '<b>Kendu Dashboard</b>',
           parse_mode: 'HTML',
           reply_markup: {
             inline_keyboard: [[
-              { text: '🚀 Open Dashboard', web_app: { url: 'https://kendu-dashboard.com' } }
+              { text: french ? '🚀 Ouvrir le tableau de bord' : '🚀 Open Dashboard', web_app: { url: 'https://kendu-dashboard.com' } }
             ]]
           }
         })
       })
     }
   } catch (e) {
-    await sendMessage(chatId, `Error: ${e.message}`)
+    if (french) console.error('French command failed:', e.message)
+    await sendMessage(chatId, french ? 'Une erreur est survenue. Veuillez réessayer.' : `Error: ${e.message}`)
   }
 
   res.status(200).send('OK')

@@ -8,7 +8,7 @@ import SnapshotCard from './components/SnapshotCard.jsx'
 export default function SnapshotEmbed() {
   return (
     <div style={{ display: 'inline-block', background: 'transparent' }}>
-      <SnapshotCard />
+      <SnapshotCard french={new URLSearchParams(window.location.search).get('lang') === 'fr'} />
     </div>
   )
 }

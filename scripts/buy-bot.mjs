@@ -551,7 +551,21 @@ function tokenUiAmount(item) {
 
 
 async function announceBuy(event) {
-  const text = formatBuyAlert(event)
+  const { FRENCH_CHAT_ID, isFrenchBuy, frenchText } = await import('../lib/french-chat.mjs')
+  const primary = process.env.BUY_BOT_CHAT_ID
+  if (primary && primary !== FRENCH_CHAT_ID) await deliverBuy(event, primary)
+  // French delivery is independent: never retry the primary chat for its failure.
+  if (isFrenchBuy(event) && (primary || dryRun)) {
+    try {
+      await deliverBuy(event, FRENCH_CHAT_ID, frenchText)
+    } catch (error) {
+      console.error(`[FR] delivery failed for ${event.hash}: ${error.message}`)
+    }
+  }
+}
+
+async function deliverBuy(event, chatId, translate = text => text) {
+  const text = translate(formatBuyAlert(event))
   if (dryRun || !process.env.TELEGRAM_BOT_TOKEN || !process.env.BUY_BOT_CHAT_ID) {
     console.log('\n--- BUY ALERT DRY RUN ---')
     console.log(text.replace(/<[^>]+>/g, ''))
@@ -562,7 +576,7 @@ async function announceBuy(event) {
   const media = await buyMedia(event.chainKey)
   if (media?.type === 'local') {
     await sendTelegramMultipart('sendVideo', {
-      chat_id: process.env.BUY_BOT_CHAT_ID,
+      chat_id: chatId,
       video: media.path,
       caption: text,
       parse_mode: 'HTML',
@@ -572,7 +586,7 @@ async function announceBuy(event) {
     })
   } else if (media?.type === 'url') {
     await sendTelegram('sendVideo', {
-      chat_id: process.env.BUY_BOT_CHAT_ID,
+      chat_id: chatId,
       video: media.url,
       caption: text,
       parse_mode: 'HTML',
@@ -583,7 +597,7 @@ async function announceBuy(event) {
     })
   } else {
     await sendTelegram('sendMessage', {
-      chat_id: process.env.BUY_BOT_CHAT_ID,
+      chat_id: chatId,
       text,
       parse_mode: 'HTML',
       disable_web_page_preview: true,
